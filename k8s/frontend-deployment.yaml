@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hybrid-cloud-frontend
+  namespace: hybrid-cloud
+  labels:
+    app: hybrid-cloud-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: hybrid-cloud-frontend
+  template:
+    metadata:
+      labels:
+        app: hybrid-cloud-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: hybrid-cloud-frontend:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hybrid-cloud-frontend
+  namespace: hybrid-cloud
+spec:
+  selector:
+    app: hybrid-cloud-frontend
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30080
+  type: NodePort

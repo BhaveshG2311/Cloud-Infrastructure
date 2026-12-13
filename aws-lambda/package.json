@@ -1,0 +1,11 @@
+{
+  "name": "hybrid-cloud-aws-lambda",
+  "version": "1.1.0",
+  "private": true,
+  "description": "AWS Lambda public cloud health handler",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "package": "node package.mjs"
+  }
+}

@@ -1,0 +1,94 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    image: hybrid-cloud-backend:latest
+    container_name: hybrid-cloud-backend
+    environment:
+      PORT: 5000
+      DATA_DIR: /app/data
+      RUNNING_IN_DOCKER: "true"
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      PRIVATE_CLOUD_URL: ${PRIVATE_CLOUD_URL:-http://127.0.0.1:5001}
+      PRIVATE_APP_URL: ${PRIVATE_APP_URL:-http://127.0.0.1:3000}
+      PUBLIC_CLOUD_HEALTH_URL: ${PUBLIC_CLOUD_HEALTH_URL:-}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:-}
+      HEALTH_TIMEOUT_MS: ${HEALTH_TIMEOUT_MS:-3000}
+      JENKINS_URL: ${JENKINS_URL:-}
+      JENKINS_USER: ${JENKINS_USER:-}
+      JENKINS_API_TOKEN: ${JENKINS_API_TOKEN:-}
+      JENKINS_JOB: ${JENKINS_JOB:-hybrid-cloud-pipeline}
+      JENKINS_WEBHOOK_TOKEN: ${JENKINS_WEBHOOK_TOKEN:-}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      EC2_INSTANCE_ID: ${EC2_INSTANCE_ID:-}
+      AWS_SECURITY_GROUP_ID: ${AWS_SECURITY_GROUP_ID:-}
+      AWS_LAMBDA_FUNCTION_NAME: ${AWS_LAMBDA_FUNCTION_NAME:-hybrid-cloud-public-health}
+      PRIMARY_HYPERVISOR: ${PRIMARY_HYPERVISOR:-virtualbox}
+      VBOX_VM_NAME: ${VBOX_VM_NAME:-Cloud-Server}
+      VBOX_BRIDGE_URL: ${VBOX_BRIDGE_URL:-}
+      VBOX_BRIDGE_TOKEN: ${VBOX_BRIDGE_TOKEN:-}
+      K8S_NAMESPACE: ${K8S_NAMESPACE:-hybrid-cloud}
+      K8S_MANIFESTS_DIR: /app/k8s
+      KUBECONFIG: /app/kubeconfig.yaml
+    volumes:
+      - backend_data:/app/data
+      - ./k8s:/app/k8s:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./kubeconfig.yaml:/app/kubeconfig.yaml:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "5000:5000"
+    networks:
+      hybrid-cloud-net:
+        aliases:
+          - backend
+          - hybrid-cloud-backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ""
+    image: hybrid-cloud-frontend:latest
+    container_name: hybrid-cloud-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - hybrid-cloud-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  # Optional local simulation of the Ubuntu private-node if VM is offline:
+  # Run: docker compose --profile local-private-sim up --build
+  private-node:
+    profiles: ["local-private-sim"]
+    build:
+      context: ./private-node
+    image: hybrid-cloud-private-node:latest
+    container_name: hybrid-cloud-private-node-sim
+    ports:
+      - "5001:5001"
+    networks:
+      - hybrid-cloud-net
+    restart: unless-stopped
+
+volumes:
+  backend_data:
+
+networks:
+  hybrid-cloud-net:
+    driver: bridge

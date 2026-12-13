@@ -1,0 +1,18 @@
+services:
+  private-node:
+    build:
+      context: .
+    image: hybrid-cloud-private-node:latest
+    container_name: hybrid-cloud-private-node
+    environment:
+      PORT: 5001
+      NODE_ENV: production
+      PRIVATE_NODE_TOKEN: ${PRIVATE_NODE_TOKEN:-}
+    ports:
+      - "5001:5001"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3

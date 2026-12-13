@@ -1,0 +1,60 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    image: hybrid-cloud-backend:latest
+    container_name: hybrid-cloud-app-backend
+    environment:
+      PORT: 5000
+      DATA_DIR: /app/data
+      DEPLOYMENT_ENV: ${DEPLOYMENT_ENV:-PRIVATE}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-*}
+      PRIVATE_CLOUD_URL: ${PRIVATE_CLOUD_URL:-http://host.docker.internal:5001}
+      PUBLIC_CLOUD_HEALTH_URL: ${PUBLIC_CLOUD_HEALTH_URL:-}
+      HEALTH_TIMEOUT_MS: ${HEALTH_TIMEOUT_MS:-3000}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      EC2_INSTANCE_ID: ${EC2_INSTANCE_ID:-}
+      AWS_LAMBDA_FUNCTION_NAME: ${AWS_LAMBDA_FUNCTION_NAME:-hybrid-cloud-public-health}
+    volumes:
+      - app_backend_data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      hybrid-cloud-app-net:
+        aliases:
+          - backend
+          - hybrid-cloud-backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ""
+    image: hybrid-cloud-frontend:latest
+    container_name: hybrid-cloud-app-frontend
+    ports:
+      - "${APP_PORT:-3000}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - hybrid-cloud-app-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:80/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  app_backend_data:
+
+networks:
+  hybrid-cloud-app-net:
+    driver: bridge
